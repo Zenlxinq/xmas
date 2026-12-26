@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useAnimationControls } from 'framer-motion';
 import { Lock, Unlock, HelpCircle, Heart } from 'lucide-react';
 import HeartBurst from '../components/HeartBurst.jsx';
 
@@ -8,8 +8,15 @@ export default function SecretMessage({ secret }) {
   const [showHint, setShowHint] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [shakeKey, setShakeKey] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
+  const cardControls = useAnimationControls();
+
+  const triggerShake = () => {
+    cardControls.start({
+      x: [0, -10, 10, -8, 8, -4, 4, 0],
+      transition: { duration: 0.42 },
+    });
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -18,7 +25,7 @@ export default function SecretMessage({ secret }) {
 
     if (!cleaned) {
       setErrorMsg('Type the tiny secret word first! ♡');
-      setShakeKey((k) => k + 1);
+      triggerShake();
       return;
     }
 
@@ -28,7 +35,7 @@ export default function SecretMessage({ secret }) {
       setBurstKey((k) => k + 1);
     } else {
       setErrorMsg('Not quite that word, cutie! Tap the hint below if you need a clue. 🎀');
-      setShakeKey((k) => k + 1);
+      triggerShake();
     }
   };
 
@@ -45,12 +52,7 @@ export default function SecretMessage({ secret }) {
         </div>
       </div>
 
-      <motion.div
-        key={`card-${shakeKey}`}
-        className="secret-card"
-        animate={!unlocked && shakeKey > 0 ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : { x: 0 }}
-        transition={{ duration: 0.42 }}
-      >
+      <motion.div className="secret-card" animate={cardControls}>
         <HeartBurst active={unlocked} burstKey={burstKey} />
 
         <AnimatePresence mode="wait">
@@ -85,7 +87,7 @@ export default function SecretMessage({ secret }) {
                 A locked pink envelope just for you
               </div>
 
-              <form onSubmit={handleSubmit} className="secret-form">
+              <form onSubmit={handleSubmit} className="secret-form" noValidate>
                 <input
                   type="text"
                   value={guess}
@@ -96,6 +98,11 @@ export default function SecretMessage({ secret }) {
                   placeholder="Enter secret word..."
                   className="secret-input"
                   aria-label="Secret password"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
                 />
                 <button type="submit" className="btn-pink" style={{ padding: '12px 24px' }}>
                   <Unlock size={16} /> Unlock
@@ -103,7 +110,10 @@ export default function SecretMessage({ secret }) {
               </form>
 
               {errorMsg && (
-                <p style={{ color: '#C05A6B', fontSize: '0.88rem', fontWeight: 700, margin: '8px 0 0' }}>
+                <p
+                  role="alert"
+                  style={{ color: '#C05A6B', fontSize: '0.88rem', fontWeight: 700, margin: '8px 0 0' }}
+                >
                   {errorMsg}
                 </p>
               )}

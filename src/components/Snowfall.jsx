@@ -1,22 +1,51 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
+
+function useIsCompactViewport() {
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 680 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(max-width: 680px)');
+    const onChange = (e) => setCompact(e.matches);
+    setCompact(mq.matches);
+
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    // Safari < 14 fallback
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  return compact;
+}
 
 export default function Snowfall({ density = 42, includeStars = true }) {
+  const isCompact = useIsCompactViewport();
+  const effectiveDensity = isCompact ? Math.min(density, 18) : density;
+  const starCount = isCompact ? 12 : 24;
+
   const flakes = useMemo(() => {
-    return Array.from({ length: density }, (_, i) => {
+    return Array.from({ length: effectiveDensity }, (_, i) => {
       const isStar = i % 7 === 0;
-      const size = isStar ? 10 + (i % 5) * 2.5 : 4 + (i % 6) * 1.4;
+      const size = isStar ? 10 + (i % 5) * 2.2 : 4 + (i % 5) * 1.4;
       const left = ((i * 37.3) % 100).toFixed(2);
       const duration = (9 + (i % 9) * 1.6).toFixed(2);
       const delay = -((i * 1.37) % 14).toFixed(2);
-      const driftX = (i % 2 === 0 ? 1 : -1) * (14 + (i % 5) * 7);
+      const driftX = (i % 2 === 0 ? 1 : -1) * (14 + (i % 5) * 6);
       const opacity = (0.45 + (i % 5) * 0.11).toFixed(2);
       return { id: i, isStar, size, left, duration, delay, driftX, opacity };
     });
-  }, [density]);
+  }, [effectiveDensity]);
 
   const stars = useMemo(() => {
     if (!includeStars) return [];
-    return Array.from({ length: 24 }, (_, i) => ({
+    return Array.from({ length: starCount }, (_, i) => ({
       id: i,
       left: `${((i * 43.7 + 7) % 96).toFixed(1)}%`,
       top: `${((i * 29.3 + 4) % 90).toFixed(1)}%`,
@@ -24,7 +53,7 @@ export default function Snowfall({ density = 42, includeStars = true }) {
       delay: `${((i * 0.41) % 3.2).toFixed(2)}s`,
       duration: `${(2.6 + (i % 4) * 0.7).toFixed(2)}s`,
     }));
-  }, [includeStars]);
+  }, [includeStars, starCount]);
 
   return (
     <div className="snowfall-layer" aria-hidden="true">

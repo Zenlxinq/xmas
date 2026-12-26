@@ -7,11 +7,28 @@ const COLORS = ['#E9A3BC', '#F4C6D8', '#D98591', '#F5C77E'];
 export default function CursorSparkles() {
   const prefersReduced = useReducedMotion();
   const [particles, setParticles] = useState([]);
+  const [supportsHover, setSupportsHover] = useState(false);
   const lastTimeRef = useRef(0);
   const idRef = useRef(0);
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const onChange = (e) => setSupportsHover(e.matches);
+    setSupportsHover(mq.matches);
+
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  useEffect(() => {
+    if (prefersReduced || !supportsHover) return undefined;
 
     const addParticle = (x, y, burst = false) => {
       const count = burst ? 6 : 1;
@@ -36,13 +53,13 @@ export default function CursorSparkles() {
         };
       });
 
-      setParticles((prev) => [...prev.slice(-24), ...created]);
+      setParticles((prev) => [...prev.slice(-20), ...created]);
     };
 
     const handleMove = (e) => {
       if (e.pointerType === 'touch') return;
       const now = performance.now();
-      if (now - lastTimeRef.current < 85) return;
+      if (now - lastTimeRef.current < 90) return;
       lastTimeRef.current = now;
       addParticle(e.clientX, e.clientY, false);
     };
@@ -54,19 +71,27 @@ export default function CursorSparkles() {
     window.addEventListener('pointermove', handleMove, { passive: true });
     window.addEventListener('click', handleClick);
 
-    const cleaner = setInterval(() => {
-      const cutoff = Date.now() - 900;
-      setParticles((prev) => prev.filter((p) => p.createdAt > cutoff));
-    }, 350);
-
     return () => {
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('click', handleClick);
-      clearInterval(cleaner);
     };
-  }, [prefersReduced]);
+  }, [prefersReduced, supportsHover]);
 
-  if (prefersReduced) return null;
+  // Only run cleanup timer while particles are active (saves mobile/idle battery)
+  useEffect(() => {
+    if (particles.length === 0) return undefined;
+    const cleaner = setTimeout(() => {
+      const cutoff = Date.now() - 850;
+      setParticles((prev) => {
+        const next = prev.filter((p) => p.createdAt > cutoff);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 320);
+
+    return () => clearTimeout(cleaner);
+  }, [particles]);
+
+  if (prefersReduced || !supportsHover) return null;
 
   return (
     <div className="cursor-layer" aria-hidden="true">

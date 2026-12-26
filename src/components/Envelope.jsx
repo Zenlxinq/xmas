@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Heart, RotateCcw, Sparkles } from 'lucide-react';
 import HeartBurst from './HeartBurst.jsx';
 
 export default function Envelope({ letter }) {
+  const prefersReduced = useReducedMotion();
   const [stage, setStage] = useState('sealed'); // sealed | opening | open
   const [typedLength, setTypedLength] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
+  const openTimerRef = useRef(null);
 
   const fullText = [
     letter.salutation,
@@ -17,29 +19,48 @@ export default function Envelope({ letter }) {
   ].join('\n');
 
   useEffect(() => {
-    if (stage !== 'open') return;
-    if (typedLength >= fullText.length) return;
+    return () => {
+      if (openTimerRef.current) clearTimeout(openTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (stage !== 'open') return undefined;
+    if (prefersReduced) {
+      setTypedLength(fullText.length);
+      return undefined;
+    }
+    if (typedLength >= fullText.length) return undefined;
 
     const timer = setTimeout(() => {
       setTypedLength((prev) => Math.min(prev + 2, fullText.length));
     }, 24);
 
     return () => clearTimeout(timer);
-  }, [stage, typedLength, fullText.length]);
+  }, [stage, typedLength, fullText.length, prefersReduced]);
 
   const handleOpen = () => {
     if (stage !== 'sealed') return;
     setStage('opening');
     setBurstKey((k) => k + 1);
-    setTimeout(() => {
-      setTypedLength(0);
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
+    openTimerRef.current = setTimeout(() => {
+      setTypedLength(prefersReduced ? fullText.length : 0);
       setStage('open');
-    }, 820);
+    }, prefersReduced ? 120 : 820);
   };
 
   const handleReplay = () => {
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
     setStage('sealed');
     setTypedLength(0);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleOpen();
+    }
   };
 
   const isComplete = typedLength >= fullText.length;
@@ -63,7 +84,7 @@ export default function Envelope({ letter }) {
               whileTap={{ scale: 0.98 }}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleOpen()}
+              onKeyDown={handleKeyDown}
               aria-label="Open love letter envelope"
             >
               <HeartBurst active={stage === 'opening'} burstKey={burstKey} />
@@ -140,7 +161,7 @@ export default function Envelope({ letter }) {
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, position: 'relative', zIndex: 2 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 18, position: 'relative', zIndex: 2, flexWrap: 'wrap' }}>
               <span className="font-hand" style={{ fontSize: '1.35rem', color: '#D98591', fontWeight: 700 }}>
                 {letter.dateLabel}
               </span>

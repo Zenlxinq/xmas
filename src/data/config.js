@@ -49,7 +49,8 @@ export const SITE_CONFIG = {
   music: {
     title: 'Pink Snow Music Box',
     artist: 'A Little Christmas Melody',
-    // Drop your own MP3 inside /public/music/christmas-song.mp3 and change this path to '/music/christmas-song.mp3'.
+    // Drop your own MP3 inside /public/music/christmas-song.mp3 and change this path to './music/christmas-song.mp3'.
+    // Using './' works on both root domains (Vercel/Netlify) and subpaths (GitHub Pages /xmas/).
     // When left empty (or if the file isn't found), a delicate built-in Web Audio Christmas music box plays automatically!
     src: '',
     defaultVolume: 0.45,

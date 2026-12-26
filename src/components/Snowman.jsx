@@ -5,7 +5,7 @@ export default function Snowman({ className = '' }) {
   return (
     <motion.svg
       viewBox="0 0 150 185"
-      className={className}
+      className={`responsive-svg ${className}`}
       role="img"
       aria-label="Cute pink-scarf snowman waving"
       animate={{ y: [0, -5, 0] }}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import FairyLights from '../components/FairyLights.jsx';
@@ -6,18 +6,36 @@ import ChristmasTree from '../components/ChristmasTree.jsx';
 import Snowman from '../components/Snowman.jsx';
 import GiftBox from '../components/GiftBox.jsx';
 
-export default function Welcome({ config, onEnter }) {
+export default function Welcome({ config, onUnlockAudio, onEnter }) {
   const [opening, setOpening] = useState(false);
   const [triggerKey, setTriggerKey] = useState(0);
+  const enterTimerRef = useRef(null);
+  const enteredRef = useRef(false);
 
-  const handleStartOpen = () => {
+  useEffect(() => {
+    return () => {
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    };
+  }, []);
+
+  const handleGiftStart = () => {
+    // Unlock audio immediately inside the user's click/tap gesture for iOS Safari
+    onUnlockAudio?.();
+    if (!opening) {
+      setOpening(true);
+    }
+  };
+
+  const handleButtonClick = () => {
     if (opening) return;
-    setOpening(true);
+    handleGiftStart();
     setTriggerKey((k) => k + 1);
   };
 
   const handleGiftOpened = () => {
-    setTimeout(() => {
+    if (enteredRef.current) return;
+    enteredRef.current = true;
+    enterTimerRef.current = setTimeout(() => {
       onEnter();
     }, 900);
   };
@@ -27,8 +45,8 @@ export default function Welcome({ config, onEnter }) {
       className="welcome-screen"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.05, filter: 'blur(6px)' }}
-      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      exit={{ opacity: 0, scale: 1.04, filter: 'blur(4px)' }}
+      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="welcome-fairy-top">
         <FairyLights />
@@ -80,6 +98,7 @@ export default function Welcome({ config, onEnter }) {
               boxShade="#E9A3BC"
               ribbonColor="#D98591"
               triggerOpenKey={triggerKey}
+              onStartOpen={handleGiftStart}
               onOpenComplete={handleGiftOpened}
               ariaLabel="Open your special Christmas gift"
             />
@@ -92,7 +111,7 @@ export default function Welcome({ config, onEnter }) {
             animate={{ scale: 1, y: 0, opacity: 1 }}
             transition={{ duration: 0.75, delay: 0.18, type: 'spring', stiffness: 120 }}
           >
-            <ChristmasTree showPresents glowing />
+            <ChristmasTree showPresents glowing className="responsive-svg" />
           </motion.div>
 
           {/* Animated Waving Snowman */}
@@ -102,7 +121,7 @@ export default function Welcome({ config, onEnter }) {
             animate={{ x: 0, opacity: 1 }}
             transition={{ duration: 0.7, delay: 0.38 }}
           >
-            <Snowman />
+            <Snowman className="responsive-svg" />
           </motion.div>
         </div>
 
@@ -115,7 +134,7 @@ export default function Welcome({ config, onEnter }) {
           <motion.button
             type="button"
             className="btn-pink"
-            onClick={handleStartOpen}
+            onClick={handleButtonClick}
             whileHover={{ scale: 1.06, y: -3 }}
             whileTap={{ scale: 0.95 }}
             disabled={opening}

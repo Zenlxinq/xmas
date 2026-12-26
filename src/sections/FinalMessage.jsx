@@ -7,7 +7,7 @@ import ChristmasTree from '../components/ChristmasTree.jsx';
 export default function FinalMessage({ finalMessage, onScrollTop }) {
   return (
     <footer className="final-section">
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
+      <div className="final-fairy-top">
         <FairyLights />
       </div>
 

@@ -20,7 +20,12 @@ export default function Polaroid({ memory, onOpen, index = 0 }) {
       onClick={() => onOpen(memory)}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen(memory)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(memory);
+        }
+      }}
       aria-label={`Open memory: ${memory.title}`}
     >
       <span className={`polaroid-tape polaroid-tape--${memory.tapeColor}`} aria-hidden="true" />
@@ -29,7 +34,7 @@ export default function Polaroid({ memory, onOpen, index = 0 }) {
       </span>
 
       <div className="polaroid-photo-wrap">
-        <img src={memory.image} alt={memory.title} loading="lazy" />
+        <img src={memory.image} alt={memory.title} loading="lazy" decoding="async" />
       </div>
 
       <div className="polaroid-caption-area">

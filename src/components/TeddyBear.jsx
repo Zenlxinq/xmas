@@ -5,7 +5,7 @@ export default function TeddyBear({ className = '' }) {
   return (
     <motion.svg
       viewBox="0 0 130 150"
-      className={className}
+      className={`responsive-svg ${className}`}
       role="img"
       aria-label="Cute teddy bear wearing a Santa hat"
       animate={{ rotate: [-1.5, 1.5, -1.5] }}

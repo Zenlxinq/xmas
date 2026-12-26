@@ -1,13 +1,25 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Gift, RotateCcw, X, Sparkles, Check } from 'lucide-react';
 import GiftBox from '../components/GiftBox.jsx';
 import { SURPRISE_GIFTS } from '../data/gifts.js';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock.js';
 
 export default function Surprise() {
   const [openedIds, setOpenedIds] = useState([]);
   const [activeGift, setActiveGift] = useState(null);
   const [replayKey, setReplayKey] = useState(0);
+
+  useBodyScrollLock(Boolean(activeGift));
+
+  useEffect(() => {
+    if (!activeGift) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setActiveGift(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeGift]);
 
   const handleGiftOpen = (gift) => {
     setOpenedIds((prev) => (prev.includes(gift.id) ? prev : [...prev, gift.id]));
@@ -158,6 +170,7 @@ export default function Surprise() {
                     <img
                       src={activeGift.image}
                       alt={activeGift.title}
+                      decoding="async"
                       style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 6 }}
                     />
                     <p className="font-hand" style={{ fontSize: '1.35rem', color: '#5A3C48', margin: '10px 0 0' }}>

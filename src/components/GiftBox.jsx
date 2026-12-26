@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import HeartBurst from './HeartBurst.jsx';
 
@@ -13,6 +13,7 @@ export default function GiftBox({
   ribbonColor = '#D98591',
   isOpen = false,
   triggerOpenKey = 0,
+  onStartOpen,
   onOpenComplete,
   onClick,
   ariaLabel = 'Open gift box',
@@ -21,39 +22,63 @@ export default function GiftBox({
 }) {
   const [stage, setStage] = useState(isOpen ? 'open' : 'idle');
   const [burstKey, setBurstKey] = useState(0);
+  const stageRef = useRef(stage);
+  const timersRef = useRef([]);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
+  }, []);
 
   useEffect(() => {
-    setStage(isOpen ? 'open' : 'idle');
-  }, [isOpen, replayKey]);
+    stageRef.current = stage;
+  }, [stage]);
 
-  const runOpenSequence = () => {
-    if (stage === 'shaking' || stage === 'untying') return;
-    if (stage === 'open') {
+  useEffect(() => {
+    return () => clearTimers();
+  }, [clearTimers]);
+
+  useEffect(() => {
+    clearTimers();
+    const nextStage = isOpen ? 'open' : 'idle';
+    stageRef.current = nextStage;
+    setStage(nextStage);
+  }, [isOpen, replayKey, clearTimers]);
+
+  const runOpenSequence = useCallback(() => {
+    const current = stageRef.current;
+    if (current === 'shaking' || current === 'untying') return;
+    if (current === 'open') {
       onClick?.();
       return;
     }
 
+    onStartOpen?.();
+    clearTimers();
+    stageRef.current = 'shaking';
     setStage('shaking');
-    setTimeout(() => {
+
+    const t1 = setTimeout(() => {
+      stageRef.current = 'untying';
       setStage('untying');
     }, 380);
-    setTimeout(() => {
+
+    const t2 = setTimeout(() => {
+      stageRef.current = 'open';
       setStage('open');
       setBurstKey((k) => k + 1);
       onClick?.();
       onOpenComplete?.();
     }, 760);
-  };
+
+    timersRef.current = [t1, t2];
+  }, [clearTimers, onClick, onOpenComplete, onStartOpen]);
 
   useEffect(() => {
     if (triggerOpenKey > 0) {
       runOpenSequence();
     }
-  }, [triggerOpenKey]);
-
-  const handleTrigger = () => {
-    runOpenSequence();
-  };
+  }, [triggerOpenKey, runOpenSequence]);
 
   const isLidOpen = stage === 'open';
   const isUntying = stage === 'untying' || stage === 'open';
@@ -62,9 +87,10 @@ export default function GiftBox({
     <motion.button
       type="button"
       className="gift-box-btn"
-      onClick={handleTrigger}
+      onClick={runOpenSequence}
       aria-label={ariaLabel}
-      style={{ width: size, height: size * 1.05 }}
+      aria-busy={stage === 'shaking' || stage === 'untying'}
+      style={{ width: `min(${size}px, 100%)`, aspectRatio: '180 / 185' }}
       animate={
         stage === 'shaking'
           ? { rotate: [0, -7, 7, -6, 6, -3, 3, 0], scale: [1, 1.06, 0.96, 1.07, 1] }
@@ -88,7 +114,7 @@ export default function GiftBox({
         viewBox="0 0 180 185"
         width="100%"
         height="100%"
-        style={{ overflow: 'visible' }}
+        style={{ overflow: 'visible', display: 'block' }}
       >
         {/* Ground shadow */}
         <ellipse cx="90" cy="166" rx="64" ry="11" fill="rgba(165, 102, 125, 0.22)" />

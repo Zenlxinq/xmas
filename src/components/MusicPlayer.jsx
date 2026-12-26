@@ -1,27 +1,50 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Pause, Volume2, VolumeX, Minimize2, Maximize2, Music } from 'lucide-react';
 import { ChristmasMusicBox, MUSIC_BOX_DURATION } from '../utils/musicBox.js';
 
 function formatTime(sec) {
-  const s = Math.max(0, Math.floor(sec || 0));
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
+function getInitialExpanded() {
+  if (typeof window === 'undefined') return true;
+  return window.innerWidth > 680;
+}
+
+const MusicPlayer = forwardRef(function MusicPlayer({ musicConfig, visible = true }, ref) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(musicConfig.defaultVolume ?? 0.45);
   const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(MUSIC_BOX_DURATION);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(getInitialExpanded);
   const [useAudioFile, setUseAudioFile] = useState(Boolean(musicConfig.src));
+  const [audioSupported, setAudioSupported] = useState(true);
 
   const audioRef = useRef(null);
   const boxRef = useRef(null);
   const hasAutoStartedRef = useRef(false);
+  const useAudioFileRef = useRef(Boolean(musicConfig.src));
+  const isPlayingRef = useRef(false);
+
+  useEffect(() => {
+    useAudioFileRef.current = useAudioFile;
+  }, [useAudioFile]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
 
   // Initialize built-in music box fallback
   useEffect(() => {
@@ -31,74 +54,115 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
       setCurrentTime(t);
       setDuration(d);
     };
+    box.onStateChange = (playing) => {
+      setIsPlaying(playing);
+    };
     boxRef.current = box;
+    setAudioSupported(Boolean(musicConfig.src) || box.isSupported());
 
     return () => {
       box.destroy();
+      boxRef.current = null;
     };
-  }, []);
+  }, [musicConfig.src]);
 
-  // Sync volume
+  // Sync volume (note: iOS Safari treats HTMLAudioElement.volume as read-only; muted still works)
   useEffect(() => {
     const effective = muted ? 0 : volume;
     if (boxRef.current) {
       boxRef.current.setVolume(effective);
     }
     if (audioRef.current) {
-      audioRef.current.volume = effective;
+      try {
+        audioRef.current.muted = muted || volume === 0;
+        audioRef.current.volume = effective;
+      } catch {
+        // Ignore read-only volume errors on restricted mobile browsers
+      }
     }
   }, [volume, muted]);
 
-  const startPlayback = async () => {
-    if (useAudioFile && audioRef.current) {
+  const fallbackToMusicBox = useCallback(() => {
+    useAudioFileRef.current = false;
+    setUseAudioFile(false);
+    setCurrentTime(0);
+    setDuration(MUSIC_BOX_DURATION);
+    if (!boxRef.current?.isSupported()) {
+      setAudioSupported(false);
+      setIsPlaying(false);
+      return false;
+    }
+    return boxRef.current.play();
+  }, []);
+
+  const startPlayback = useCallback(async () => {
+    if (useAudioFileRef.current && audioRef.current) {
       try {
         await audioRef.current.play();
         setIsPlaying(true);
         return;
-      } catch {
-        // Fallback gracefully to the built-in music box
-        setUseAudioFile(false);
+      } catch (err) {
+        // Only fall back if the source itself is unsupported/unavailable;
+        // if autoplay was blocked, stay paused until user taps Play.
+        if (err && err.name === 'NotAllowedError') {
+          setIsPlaying(false);
+          return;
+        }
+        fallbackToMusicBox();
+        return;
       }
     }
-    if (boxRef.current) {
-      boxRef.current.play();
-      setIsPlaying(true);
-    }
-  };
 
-  const pausePlayback = () => {
-    if (useAudioFile && audioRef.current) {
+    if (boxRef.current) {
+      const started = boxRef.current.play();
+      setIsPlaying(started);
+      if (!started) {
+        setAudioSupported(false);
+      }
+    }
+  }, [fallbackToMusicBox]);
+
+  const pausePlayback = useCallback(() => {
+    if (audioRef.current) {
       audioRef.current.pause();
     }
     if (boxRef.current) {
       boxRef.current.pause();
     }
     setIsPlaying(false);
-  };
+  }, []);
 
-  // Start only after the user explicitly interacts with the gift welcome screen
-  useEffect(() => {
-    if (shouldAutoStart && !hasAutoStartedRef.current) {
-      hasAutoStartedRef.current = true;
-      startPlayback();
-    }
-  }, [shouldAutoStart]);
+  // Expose synchronous user-gesture unlock & start for iOS Safari / Chrome
+  useImperativeHandle(
+    ref,
+    () => ({
+      startPlaybackFromGesture: () => {
+        if (hasAutoStartedRef.current) return;
+        hasAutoStartedRef.current = true;
+        if (!useAudioFileRef.current && boxRef.current) {
+          boxRef.current.unlock();
+        }
+        startPlayback();
+      },
+    }),
+    [startPlayback]
+  );
 
   const togglePlay = () => {
     if (isPlaying) {
       pausePlayback();
     } else {
+      hasAutoStartedRef.current = true;
       startPlayback();
     }
   };
 
-  const handleSeek = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const target = ratio * duration;
-    if (useAudioFile && audioRef.current && audioRef.current.duration) {
-      audioRef.current.currentTime = target;
-      setCurrentTime(target);
+  const handleSeekChange = (e) => {
+    const target = parseFloat(e.target.value);
+    if (!Number.isFinite(target)) return;
+    if (useAudioFile && audioRef.current && Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0) {
+      audioRef.current.currentTime = Math.max(0, Math.min(target, audioRef.current.duration));
+      setCurrentTime(audioRef.current.currentTime);
     } else if (boxRef.current) {
       boxRef.current.seek(target);
     }
@@ -109,9 +173,15 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
   return (
     <motion.aside
       className={`music-player ${expanded ? '' : 'music-player--compact'}`}
-      initial={{ y: 80, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.5, delay: 0.25 }}
+      initial={false}
+      animate={
+        visible
+          ? { y: 0, opacity: 1, scale: 1 }
+          : { y: 80, opacity: 0, scale: 0.92 }
+      }
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      style={{ pointerEvents: visible ? 'auto' : 'none', visibility: visible ? 'visible' : 'hidden' }}
+      aria-hidden={!visible}
       aria-label="Christmas music player"
     >
       {useAudioFile && (
@@ -119,11 +189,27 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
           ref={audioRef}
           src={musicConfig.src}
           loop
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || MUSIC_BOX_DURATION)}
+          playsInline
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => {
+            if (useAudioFileRef.current) setIsPlaying(false);
+          }}
           onError={() => {
-            setUseAudioFile(false);
-            if (isPlaying && boxRef.current) boxRef.current.play();
+            if (isPlayingRef.current) {
+              fallbackToMusicBox();
+            } else {
+              useAudioFileRef.current = false;
+              setUseAudioFile(false);
+              setCurrentTime(0);
+              setDuration(MUSIC_BOX_DURATION);
+              setAudioSupported(Boolean(boxRef.current?.isSupported()));
+            }
           }}
         />
       )}
@@ -137,7 +223,11 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
           <div className="music-meta">
             <div className="music-title">{musicConfig.title}</div>
             <div className="music-artist">
-              {useAudioFile ? musicConfig.artist : 'Gentle Music Box ✦'}
+              {!audioSupported
+                ? 'Audio unavailable on device'
+                : useAudioFile
+                ? musicConfig.artist
+                : 'Gentle Music Box ✦'}
             </div>
           </div>
         )}
@@ -146,15 +236,22 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
           type="button"
           className="music-icon-btn"
           onClick={togglePlay}
+          disabled={!audioSupported}
+          tabIndex={visible ? 0 : -1}
           aria-label={isPlaying ? 'Pause music' : 'Play music'}
         >
-          {isPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" style={{ marginLeft: 2 }} />}
+          {isPlaying ? (
+            <Pause size={15} fill="currentColor" />
+          ) : (
+            <Play size={15} fill="currentColor" style={{ marginLeft: 2 }} />
+          )}
         </button>
 
         <button
           type="button"
           className="music-icon-btn music-icon-btn--ghost"
           onClick={() => setExpanded((prev) => !prev)}
+          tabIndex={visible ? 0 : -1}
           aria-label={expanded ? 'Minimize music player' : 'Expand music player'}
         >
           {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -171,15 +268,21 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
             transition={{ duration: 0.22 }}
           >
             <div>
-              <div
-                className="music-progress-bar"
-                onClick={handleSeek}
-                role="progressbar"
-                aria-valuenow={Math.round(progressPct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="music-progress-fill" style={{ width: `${progressPct}%` }} />
+              <div className="music-progress-wrap">
+                <div className="music-progress-bar" aria-hidden="true">
+                  <div className="music-progress-fill" style={{ width: `${progressPct}%` }} />
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max={duration || MUSIC_BOX_DURATION}
+                  step="0.1"
+                  value={Math.min(currentTime, duration || MUSIC_BOX_DURATION)}
+                  onChange={handleSeekChange}
+                  disabled={!audioSupported}
+                  className="music-progress-input"
+                  aria-label="Seek music progress"
+                />
               </div>
               <div className="music-time-row">
                 <span>{formatTime(currentTime)}</span>
@@ -192,6 +295,7 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
                 type="button"
                 className="music-icon-btn music-icon-btn--ghost"
                 onClick={() => setMuted((m) => !m)}
+                disabled={!audioSupported}
                 aria-label={muted ? 'Unmute music' : 'Mute music'}
               >
                 {muted || volume === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
@@ -202,6 +306,7 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
                 max="1"
                 step="0.02"
                 value={muted ? 0 : volume}
+                disabled={!audioSupported}
                 onChange={(e) => {
                   const v = parseFloat(e.target.value);
                   setVolume(v);
@@ -216,4 +321,6 @@ export default function MusicPlayer({ musicConfig, shouldAutoStart = false }) {
       </AnimatePresence>
     </motion.aside>
   );
-}
+});
+
+export default MusicPlayer;

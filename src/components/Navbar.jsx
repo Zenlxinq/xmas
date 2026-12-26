@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 
 const NAV_ITEMS = [
@@ -12,6 +12,23 @@ const NAV_ITEMS = [
 ];
 
 export default function Navbar({ activeSection, onNavigate }) {
+  const navRef = useRef(null);
+  const pillRefs = useRef({});
+
+  // Gently scroll active pill into horizontal view inside navbar without moving page vertically
+  useEffect(() => {
+    const nav = navRef.current;
+    const pill = pillRefs.current[activeSection];
+    if (!nav || !pill || nav.scrollWidth <= nav.clientWidth) return;
+
+    const targetLeft = pill.offsetLeft - (nav.clientWidth - pill.offsetWidth) / 2;
+    try {
+      nav.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    } catch {
+      nav.scrollLeft = Math.max(0, targetLeft);
+    }
+  }, [activeSection]);
+
   return (
     <motion.div
       className="navbar-wrap"
@@ -19,7 +36,7 @@ export default function Navbar({ activeSection, onNavigate }) {
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
     >
-      <nav className="navbar" aria-label="Christmas Wonderland navigation">
+      <nav ref={navRef} className="navbar" aria-label="Christmas Wonderland navigation">
         <button
           type="button"
           className="nav-brand"
@@ -33,8 +50,12 @@ export default function Navbar({ activeSection, onNavigate }) {
           return (
             <button
               key={item.id}
+              ref={(el) => {
+                pillRefs.current[item.id] = el;
+              }}
               type="button"
               onClick={() => onNavigate(item.id)}
+              aria-current={isActive ? 'location' : undefined}
               className={`nav-pill ${isActive ? 'nav-pill--active' : ''}`}
             >
               {isActive && (

@@ -1,12 +1,16 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, Camera } from 'lucide-react';
 import Polaroid from '../components/Polaroid.jsx';
 import { MEMORIES, MEMORY_CATEGORIES } from '../data/memories.js';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock.js';
 
 export default function Memories() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [selectedMemory, setSelectedMemory] = useState(null);
+  const touchStartRef = useRef(null);
+
+  useBodyScrollLock(Boolean(selectedMemory));
 
   const filtered = useMemo(() => {
     if (activeCategory === 'All') return MEMORIES;
@@ -18,19 +22,25 @@ export default function Memories() {
     : -1;
 
   const goPrev = () => {
-    if (currentIdx === -1) return;
-    const prevIdx = (currentIdx - 1 + filtered.length) % filtered.length;
-    setSelectedMemory(filtered[prevIdx]);
+    if (filtered.length === 0) return;
+    setSelectedMemory((curr) => {
+      const idx = filtered.findIndex((m) => m.id === curr?.id);
+      if (idx === -1) return filtered[0];
+      return filtered[(idx - 1 + filtered.length) % filtered.length];
+    });
   };
 
   const goNext = () => {
-    if (currentIdx === -1) return;
-    const nextIdx = (currentIdx + 1) % filtered.length;
-    setSelectedMemory(filtered[nextIdx]);
+    if (filtered.length === 0) return;
+    setSelectedMemory((curr) => {
+      const idx = filtered.findIndex((m) => m.id === curr?.id);
+      if (idx === -1) return filtered[0];
+      return filtered[(idx + 1) % filtered.length];
+    });
   };
 
   useEffect(() => {
-    if (!selectedMemory) return;
+    if (!selectedMemory) return undefined;
     const onKey = (e) => {
       if (e.key === 'Escape') setSelectedMemory(null);
       if (e.key === 'ArrowLeft') goPrev();
@@ -38,7 +48,27 @@ export default function Memories() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedMemory, currentIdx, filtered]);
+  }, [selectedMemory, filtered]);
+
+  const handleTouchStart = (e) => {
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (e) => {
+    const start = touchStartRef.current;
+    const touch = e.changedTouches?.[0];
+    touchStartRef.current = null;
+    if (!start || !touch || filtered.length < 2) return;
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) goNext();
+      else goPrev();
+    }
+  };
 
   return (
     <section id="memories" className="section-shell section-shell--wide">
@@ -107,6 +137,8 @@ export default function Memories() {
               exit={{ scale: 0.9, opacity: 0, y: 12 }}
               transition={{ type: 'spring', stiffness: 260, damping: 22 }}
               onClick={(e) => e.stopPropagation()}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
             >
               <button
                 type="button"
@@ -118,7 +150,7 @@ export default function Memories() {
               </button>
 
               <div className="lightbox-photo">
-                <img src={selectedMemory.image} alt={selectedMemory.title} />
+                <img src={selectedMemory.image} alt={selectedMemory.title} decoding="async" />
               </div>
 
               <div>
@@ -139,13 +171,23 @@ export default function Memories() {
                 </p>
 
                 <div className="lightbox-nav">
-                  <button type="button" className="btn-cream" onClick={goPrev}>
+                  <button
+                    type="button"
+                    className="btn-cream"
+                    onClick={goPrev}
+                    disabled={filtered.length < 2}
+                  >
                     <ChevronLeft size={16} /> Prev
                   </button>
                   <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#A17C8A' }}>
                     {currentIdx + 1} / {filtered.length}
                   </span>
-                  <button type="button" className="btn-cream" onClick={goNext}>
+                  <button
+                    type="button"
+                    className="btn-cream"
+                    onClick={goNext}
+                    disabled={filtered.length < 2}
+                  >
                     Next <ChevronRight size={16} />
                   </button>
                 </div>

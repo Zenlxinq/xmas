@@ -20,7 +20,8 @@ const BULBS = [
 export default function FairyLights({ className = '' }) {
   return (
     <div className={`fairy-lights ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 1200 54" preserveAspectRatio="none">
+      {/* xMidYMin slice preserves round bulb proportions on narrow mobile screens */}
+      <svg viewBox="0 0 1200 54" preserveAspectRatio="xMidYMin slice">
         <path
           d="M0,12 Q100,40 200,18 T400,20 T600,18 T800,20 T1000,18 T1200,22"
           fill="none"

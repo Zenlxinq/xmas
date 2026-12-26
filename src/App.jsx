@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SITE_CONFIG } from './data/config.js';
 import Snowfall from './components/Snowfall.jsx';
@@ -21,18 +21,23 @@ const SECTION_IDS = ['home', 'memories', 'letter', 'surprise', 'game', 'countdow
 export default function App() {
   const [entered, setEntered] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
+  const musicPlayerRef = useRef(null);
 
   const handleNavigate = (id) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch {
+        el.scrollIntoView(true);
+      }
       setActiveSection(id);
     }
   };
 
-  // Track active section pill while scrolling
+  // Track active section pill while scrolling (guarded for older WebViews)
   useEffect(() => {
-    if (!entered) return;
+    if (!entered || typeof IntersectionObserver === 'undefined') return undefined;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -54,14 +59,23 @@ export default function App() {
     return () => observer.disconnect();
   }, [entered]);
 
+  const handleUnlockAudio = () => {
+    // Must execute synchronously inside user click/tap handler for iOS Safari
+    musicPlayerRef.current?.startPlaybackFromGesture();
+  };
+
   const handleEnterWonderland = () => {
     setEntered(true);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    try {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
   };
 
   return (
     <div className="app-root">
-      <Snowfall density={entered ? 34 : 46} includeStars />
+      <Snowfall density={entered ? 34 : 44} includeStars />
       <FloatingDecor />
       <CursorSparkles />
 
@@ -70,6 +84,7 @@ export default function App() {
           <Welcome
             key="welcome"
             config={SITE_CONFIG}
+            onUnlockAudio={handleUnlockAudio}
             onEnter={handleEnterWonderland}
           />
         ) : (
@@ -77,7 +92,7 @@ export default function App() {
             key="wonderland"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.75, ease: 'easeOut' }}
+            transition={{ duration: 0.7, ease: 'easeOut' }}
           >
             <Navbar activeSection={activeSection} onNavigate={handleNavigate} />
 
@@ -96,7 +111,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <MusicPlayer musicConfig={SITE_CONFIG.music} shouldAutoStart={entered} />
+      <MusicPlayer ref={musicPlayerRef} musicConfig={SITE_CONFIG.music} visible={entered} />
     </div>
   );
 }

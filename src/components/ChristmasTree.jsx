@@ -1,28 +1,34 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { motion } from 'framer-motion';
 
 export default function ChristmasTree({ showPresents = true, glowing = true, className = '' }) {
+  const uid = useId().replace(/:/g, '');
+  const topId = `treeTop-${uid}`;
+  const midId = `treeMid-${uid}`;
+  const botId = `treeBot-${uid}`;
+  const starId = `starGlow-${uid}`;
+
   return (
     <svg
       viewBox="0 0 280 340"
-      className={className}
+      className={`responsive-svg ${className}`}
       role="img"
       aria-label="Decorated pastel pink Christmas tree"
     >
       <defs>
-        <linearGradient id="treeTop" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={topId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#FCE4ED" />
           <stop offset="100%" stopColor="#F2BDD2" />
         </linearGradient>
-        <linearGradient id="treeMid" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={midId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#F9D2E1" />
           <stop offset="100%" stopColor="#E9A3BC" />
         </linearGradient>
-        <linearGradient id="treeBot" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={botId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#F3BED2" />
           <stop offset="100%" stopColor="#DB8FA8" />
         </linearGradient>
-        <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+        <radialGradient id={starId} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#FFF8D6" stopOpacity="0.95" />
           <stop offset="55%" stopColor="#F5C77E" stopOpacity="0.45" />
           <stop offset="100%" stopColor="#F5C77E" stopOpacity="0" />
@@ -39,7 +45,7 @@ export default function ChristmasTree({ showPresents = true, glowing = true, cla
       {/* Bottom tier */}
       <path
         d="M140,144 C172,188 214,226 238,266 C206,276 172,280 140,280 C108,280 74,276 42,266 C66,226 108,188 140,144 Z"
-        fill="url(#treeBot)"
+        fill={`url(#${botId})`}
       />
       {/* Snow scallop bottom */}
       <path
@@ -51,7 +57,7 @@ export default function ChristmasTree({ showPresents = true, glowing = true, cla
       {/* Middle tier */}
       <path
         d="M140,94 C168,136 198,170 216,204 C188,214 164,218 140,218 C116,218 92,214 64,204 C82,170 112,136 140,94 Z"
-        fill="url(#treeMid)"
+        fill={`url(#${midId})`}
       />
       <path
         d="M64,204 Q88,195 110,206 T160,207 T216,204 C198,216 170,221 140,221 C110,221 82,216 64,204 Z"
@@ -62,7 +68,7 @@ export default function ChristmasTree({ showPresents = true, glowing = true, cla
       {/* Top tier */}
       <path
         d="M140,48 C160,82 180,112 194,142 C174,150 156,154 140,154 C124,154 106,150 86,142 C100,112 120,82 140,48 Z"
-        fill="url(#treeTop)"
+        fill={`url(#${topId})`}
       />
       <path
         d="M86,142 Q108,134 128,144 T172,143 T194,142 C178,152 158,156 140,156 C122,156 102,152 86,142 Z"
@@ -155,7 +161,7 @@ export default function ChristmasTree({ showPresents = true, glowing = true, cla
 
       {/* Shining Star Topper */}
       <g transform="translate(140, 38)">
-        {glowing && <circle cx="0" cy="0" r="28" fill="url(#starGlow)" />}
+        {glowing && <circle cx="0" cy="0" r="28" fill={`url(#${starId})`} />}
         <motion.path
           d="M0,-20 L5.8,-6.2 L20.5,-5.2 L9.2,4.8 L12.8,19.2 L0,11.4 L-12.8,19.2 L-9.2,4.8 L-20.5,-5.2 L-5.8,-6.2 Z"
           fill="#F7CE7D"
